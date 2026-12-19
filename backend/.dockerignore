@@ -1,0 +1,11 @@
+node_modules
+dist
+logs
+.private-storage
+.env
+.env.*
+*.db
+*.db-wal
+*.db-shm
+tests
+scripts

@@ -1,0 +1,19 @@
+{
+  "name": "@aashrya-hub/database",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Turso / libSQL schema, migrations, seeds, and verification scripts for Aashrya Hub",
+  "scripts": {
+    "migrate": "node scripts/migrate.mjs",
+    "seed": "node scripts/seed.mjs",
+    "health": "node scripts/health.mjs",
+    "verify": "node scripts/verify.mjs",
+    "backup": "node scripts/backup.mjs",
+    "restore:verify": "node scripts/restore-verify.mjs"
+  },
+  "dependencies": {
+    "@libsql/client": "^0.15.15",
+    "dotenv": "^16.4.7"
+  }
+}

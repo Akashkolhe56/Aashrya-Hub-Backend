@@ -1,0 +1,4 @@
+-- Canonical Schema Reference for Aashrya Hub
+-- Kept in sync with cumulative migrations in ../migrations/.
+-- Do NOT edit this directly without creating a corresponding numbered migration.
+-- Current baseline: ../migrations/0001_initial_schema.sql
