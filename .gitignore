@@ -1,38 +1,22 @@
-# Environment & Secrets
+﻿# Environment & Secrets
 .env
 .env.*
 !.env.example
 *.pem
 *.key
-*.p12
-*.jks
-*.keystore
-key.properties
-google-services.json
-GoogleService-Info.plist
 
-# Dependencies
+# Dependencies & Build Artifacts
 node_modules/
 .pnpm-store/
-
-# Next.js / Web
-web/.next/
-web/out/
-web/dist/
-web/build/
-web/next-env.d.ts
-web/.vercel/
-.taste-skill/chrome-*
-
-# Backend
 backend/dist/
 backend/build/
 backend/logs/
 backend/.private-storage/
+*.tsbuildinfo
 *.log
 npm-debug.log*
 
-# Database (local SQLite / Turso dev files)
+# Database (local SQLite / Turso dev files & backups)
 *.db
 *.db-shm
 *.db-wal
@@ -40,35 +24,11 @@ npm-debug.log*
 *.sqlite3
 database/.backups/
 
-# Mobile flavor JSON configs
-mobile/env.*.json
-!mobile/env.*.example.json
-
-# Flutter / Mobile
-mobile/.dart_tool/
-mobile/.flutter-plugins
-mobile/.flutter-plugins-dependencies
-mobile/.packages
-mobile/build/
-mobile/ios/Pods/
-mobile/ios/.symlinks/
-mobile/ios/Flutter/Flutter.framework
-mobile/ios/Flutter/Flutter.podspec
-mobile/ios/Flutter/Generated.xcconfig
-mobile/android/.gradle/
-mobile/android/local.properties
-mobile/android/captures/
-mobile/coverage/
-
 # Testing & Coverage
 coverage/
-playwright-report/
-test-results/
 
 # IDE & OS
 .vscode/
 .idea/
-*.swp
-*.swo
 .DS_Store
 Thumbs.db

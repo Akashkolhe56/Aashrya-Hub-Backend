@@ -1,16 +1,10 @@
-name: Aashrya Hub CI
+﻿name: Aashrya Hub Backend & Database CI
 
 on:
   push:
     branches: [main, staging]
   pull_request:
     branches: [main]
-  workflow_dispatch:
-    inputs:
-      api_base_url:
-        description: "Verified HTTPS API_BASE_URL for Android APK (e.g. https://your-api-domain/api/v1)"
-        required: false
-        default: ""
 
 jobs:
   database-and-backend:
@@ -20,7 +14,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Verify database schema & migrations
+      - name: Verify centralized database schema & migrations
         working-directory: database
         run: |
           npm ci
@@ -33,51 +27,3 @@ jobs:
           npm run build
           npm test
           npm run test:load
-
-  web:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-      - name: Typecheck, test, and build Next.js app
-        working-directory: web
-        env:
-          NEXT_PUBLIC_API_BASE_URL: https://api.aashryahub.in/api/v1
-        run: |
-          npm install --legacy-peer-deps
-          npm run typecheck
-          npm test
-          npm run build
-
-  mobile-flutter:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: "3.24.5"
-          channel: stable
-      - name: Analyze & test Flutter mobile app
-        working-directory: mobile
-        run: |
-          flutter pub get
-          flutter analyze
-          flutter test
-
-      - name: Build installable Android APK (manual workflow_dispatch with verified HTTPS API_BASE_URL)
-        if: github.event_name == 'workflow_dispatch' && inputs.api_base_url != ''
-        working-directory: mobile
-        run: |
-          flutter build apk --release \
-            --dart-define=APP_ENV=staging \
-            --dart-define=API_BASE_URL=${{ inputs.api_base_url }} \
-            --dart-define=ENABLE_FCM=false
-
-      - name: Upload Android APK artifact
-        if: github.event_name == 'workflow_dispatch' && inputs.api_base_url != ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: aashrya-hub-android-apk
-          path: mobile/build/app/outputs/flutter-apk/app-release.apk
