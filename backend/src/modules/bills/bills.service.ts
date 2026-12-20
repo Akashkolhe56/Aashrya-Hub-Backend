@@ -588,6 +588,83 @@ export async function bulkGenerateMonthlyBills(
   };
 }
 
+/**
+ * Generates DRAFT monthly bills automatically on or after each active tenancy's
+ * joining-date-anchored billing day without duplicating existing cycle bills.
+ */
+export async function sweepDueRecurringBills(referenceDate?: string): Promise<{
+  generatedCount: number;
+  skippedCount: number;
+}> {
+  const db = await getDb();
+  const refDate = referenceDate ?? new Date().toISOString().slice(0, 10);
+  const parts = refDate.split('-').map(Number);
+  const year = parts[0] || new Date().getUTCFullYear();
+  const month = parts[1] || new Date().getUTCMonth() + 1;
+  const mm = String(month).padStart(2, '0');
+  const maxDay = daysInUtcMonth(year, month - 1);
+
+  const tenRes = await db.execute(
+    `SELECT id, owner_id, joining_date, billing_day_of_month
+     FROM tenancy_records
+     WHERE status = 'ACTIVE';`
+  );
+
+  let generatedCount = 0;
+  let skippedCount = 0;
+
+  for (const row of tenRes.rows) {
+    const tenancyId = String(row.id);
+    const ownerId = String(row.owner_id);
+    const joiningDate = String(row.joining_date);
+    const rawDay = Number(row.billing_day_of_month);
+    const billingDay = Math.min(rawDay, maxDay);
+    const dueDate = `${year}-${mm}-${String(billingDay).padStart(2, '0')}`;
+
+    if (dueDate > refDate || dueDate <= joiningDate) {
+      skippedCount += 1;
+      continue;
+    }
+
+    const periodStart = addMonthsClamped(dueDate, -1, rawDay);
+    const periodEnd = addDaysIso(dueDate, -1);
+
+    const existing = await db.execute({
+      sql: `SELECT id FROM bills
+            WHERE tenancy_id = ? AND billing_period_start = ? AND billing_period_end = ? AND status != 'CANCELLED'
+            LIMIT 1;`,
+      args: [tenancyId, periodStart, periodEnd]
+    });
+
+    if (existing.rows.length > 0) {
+      skippedCount += 1;
+      continue;
+    }
+
+    try {
+      await createBill(ownerId, {
+        tenancyId,
+        billingPeriodStart: periodStart,
+        billingPeriodEnd: periodEnd,
+        dueDate,
+        includeBaseRent: true,
+        includeMaintenance: true,
+        includePreviousOutstanding: false,
+        electricityReadingIds: [],
+        extraItems: [],
+        taxPaise: 0,
+        discountPaise: 0,
+        publishImmediately: false
+      });
+      generatedCount += 1;
+    } catch {
+      skippedCount += 1;
+    }
+  }
+
+  return { generatedCount, skippedCount };
+}
+
 export async function updateDraftBill(
   ownerId: string,
   billId: string,

@@ -1,4 +1,4 @@
-import { sweepOverdueBills } from '../modules/bills/bills.service.js';
+import { sweepDueRecurringBills, sweepOverdueBills } from '../modules/bills/bills.service.js';
 import { runAutomatedReminderSweep } from '../modules/notifications/notifications.service.js';
 import { sweepSubscriptionExpiries } from '../modules/subscriptions/subscriptions.service.js';
 import { logger } from '../utils/logger.js';
@@ -7,10 +7,14 @@ let intervalHandle: NodeJS.Timeout | null = null;
 
 export async function runScheduledMaintenanceCycle(): Promise<void> {
   try {
+    const recurringResult = await sweepDueRecurringBills();
     const overdueCount = await sweepOverdueBills();
     const subResult = await sweepSubscriptionExpiries();
     const reminderResult = await runAutomatedReminderSweep();
-    logger.info({ overdueCount, subResult, reminderResult }, 'Scheduled background cycle completed');
+    logger.info(
+      { recurringResult, overdueCount, subResult, reminderResult },
+      'Scheduled background cycle completed'
+    );
   } catch (err) {
     logger.error({ err }, 'Scheduled background cycle failed');
   }

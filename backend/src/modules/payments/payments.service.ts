@@ -585,3 +585,51 @@ export async function listWebhookEventsForAdmin() {
     createdAt: String(r.created_at)
   }));
 }
+
+export async function getRentPaymentOrderStatus(
+  actor: { userId: string; role: 'OWNER' | 'TENANT' | 'SUPER_ADMIN' },
+  orderId: string
+) {
+  const db = await getDb();
+  const res = await db.execute({
+    sql: `SELECT po.*, b.bill_number, b.status AS bill_status,
+                 b.total_amount_paise AS bill_total_paise,
+                 b.paid_amount_paise AS bill_paid_paise,
+                 b.balance_paise AS bill_balance_paise
+          FROM payment_orders po
+          JOIN bills b ON b.id = po.bill_id
+          WHERE po.id = ?
+          LIMIT 1;`,
+    args: [orderId]
+  });
+
+  const row = res.rows[0];
+  if (!row) {
+    throw new NotFoundError('Payment order not found', 'PAYMENT_ORDER_NOT_FOUND');
+  }
+  if (actor.role === 'TENANT' && String(row.tenant_id) !== actor.userId) {
+    throw new ForbiddenError('You do not have access to this payment order', 'FORBIDDEN');
+  }
+  if (actor.role === 'OWNER' && String(row.owner_id) !== actor.userId) {
+    throw new NotFoundError('Payment order not found', 'PAYMENT_ORDER_NOT_FOUND');
+  }
+
+  return {
+    id: String(row.id),
+    orderCode: String(row.order_code),
+    billId: String(row.bill_id),
+    billNumber: String(row.bill_number),
+    billStatus: String(row.bill_status),
+    billTotalAmountPaise: Number(row.bill_total_paise),
+    billPaidAmountPaise: Number(row.bill_paid_paise),
+    billBalancePaise: Number(row.bill_balance_paise),
+    provider: String(row.provider),
+    amountPaise: Number(row.amount_paise),
+    currency: String(row.currency),
+    paymentChannel: String(row.payment_channel),
+    status: String(row.status),
+    expiresAt: String(row.expires_at),
+    createdAt: String(row.created_at),
+    updatedAt: String(row.updated_at)
+  };
+}

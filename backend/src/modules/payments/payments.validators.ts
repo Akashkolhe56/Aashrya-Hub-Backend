@@ -24,6 +24,10 @@ export const paymentIdParamsSchema = z.object({
   paymentId: z.string().trim().min(3)
 });
 
+export const orderIdParamsSchema = z.object({
+  orderId: z.string().trim().min(3)
+});
+
 export const createRefundSchema = z.object({
   amountPaise: z.number().int().positive(),
   reason: z.string().trim().min(3).max(500)

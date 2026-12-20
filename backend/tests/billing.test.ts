@@ -16,6 +16,7 @@ const { runMigrations } = await import('../../database/scripts/migrate.mjs');
 const { createApp } = await import('../src/app.js');
 const { closeDb } = await import('../src/config/database.js');
 const { calculateBillTotals, calculateElectricityCharge } = await import('../src/modules/bills/billingMath.js');
+const { sweepDueRecurringBills } = await import('../src/modules/bills/bills.service.js');
 
 async function registerUser(
   app: ReturnType<typeof createApp>,
@@ -294,5 +295,13 @@ describe('Billing Engine, Electricity, Partial Payments & PDFs (Milestone 7)', (
     expect(bulk2.status).toBe(201);
     expect(bulk2.body.data.generatedCount).toBe(0);
     expect(bulk2.body.data.skippedCount).toBe(1);
+
+    // 5. Scheduled due-date sweep skips before July 15 and generates a single DRAFT on July 15
+    const beforeDue = await sweepDueRecurringBills('2026-07-14');
+    expect(beforeDue.generatedCount).toBe(0);
+    const onDue = await sweepDueRecurringBills('2026-07-15');
+    expect(onDue.generatedCount).toBe(1);
+    const repeatOnDue = await sweepDueRecurringBills('2026-07-16');
+    expect(repeatOnDue.generatedCount).toBe(0);
   });
 });

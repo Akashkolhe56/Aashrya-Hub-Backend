@@ -156,6 +156,19 @@ describe('Payment Gateway Abstraction, Flow B Rent Routing & Webhook Security (M
     expect(order1.body.data.checkout.upiIntentUri).toContain('upi://pay?');
     expect(order1.body.data.checkout.mode).toBe('DEMO_SIMULATED');
     const order1Code = order1.body.data.orderCode as string;
+    const order1Id = order1.body.data.orderId as string;
+
+    // 4b. Order status polling works for Tenant & Owner, and blocks cross-Owner access
+    const orderPollTenant = await request(app)
+      .get(`/api/v1/payments/rent/orders/${order1Id}`)
+      .set('Authorization', `Bearer ${tenant1.token}`);
+    expect(orderPollTenant.status).toBe(200);
+    expect(orderPollTenant.body.data.order.status).toBe('PENDING');
+
+    const orderPollCrossOwner = await request(app)
+      .get(`/api/v1/payments/rent/orders/${order1Id}`)
+      .set('Authorization', `Bearer ${ownerB.token}`);
+    expect(orderPollCrossOwner.status).toBe(404);
 
     // 5. Invalid webhook signature is rejected (401) and leaves bill untouched
     const badSig = await request(app)

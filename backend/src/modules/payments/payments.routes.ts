@@ -4,6 +4,7 @@ import { validateRequest } from '../../middleware/validate.js';
 import { asyncHandler } from '../../utils/asyncHandler.js';
 import {
   createTenantRentOrder,
+  getRentPaymentOrderStatus,
   initiatePaymentRefund,
   listOwnerPayments,
   listTenantPayments,
@@ -16,6 +17,7 @@ import {
   createRentOrderSchema,
   demoSimulateRentWebhookSchema,
   listPaymentsQuerySchema,
+  orderIdParamsSchema,
   paymentIdParamsSchema,
   providerParamsSchema
 } from './payments.validators.js';
@@ -56,6 +58,19 @@ paymentsRouter.post(
   asyncHandler(async (req, res) => {
     const order = await createTenantRentOrder(req.auth!.userId, req.body);
     res.status(201).json({ success: true, data: order });
+  })
+);
+
+paymentsRouter.get(
+  '/rent/orders/:orderId',
+  requireRole('TENANT', 'OWNER', 'SUPER_ADMIN'),
+  validateRequest({ params: orderIdParamsSchema }),
+  asyncHandler(async (req, res) => {
+    const order = await getRentPaymentOrderStatus(
+      { userId: req.auth!.userId, role: req.auth!.role },
+      req.params.orderId!
+    );
+    res.status(200).json({ success: true, data: { order } });
   })
 );
 
