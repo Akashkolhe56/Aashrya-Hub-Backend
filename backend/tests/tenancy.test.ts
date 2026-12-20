@@ -278,5 +278,19 @@ describe('Tenancy Lifecycle, Invitations, Move-Out & Warehouse Leases (Milestone
       .set('Authorization', `Bearer ${ownerA.token}`);
     expect(whDetail.body.data.property.categoryDetails.leasedArea).toBe(10000);
     expect(whDetail.body.data.property.categoryDetails.availableArea).toBe(0);
+
+    // Concurrent / duplicate direct assignment on already occupied non-divisible unit must reject with 409
+    const [res1, res2] = await Promise.all([
+      request(app)
+        .post('/api/v1/tenancies/assign')
+        .set('Authorization', `Bearer ${ownerA.token}`)
+        .send({ unitId: u1.body.data.unit.id, tenantId: tenant2.userId, joiningDate: '2026-06-01' }),
+      request(app)
+        .post('/api/v1/tenancies/assign')
+        .set('Authorization', `Bearer ${ownerA.token}`)
+        .send({ unitId: u1.body.data.unit.id, tenantId: tenant1.userId, joiningDate: '2026-06-01' })
+    ]);
+    expect(res1.status).toBe(409);
+    expect(res2.status).toBe(409);
   });
 });

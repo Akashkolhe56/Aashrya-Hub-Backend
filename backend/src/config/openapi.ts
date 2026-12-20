@@ -617,6 +617,14 @@ export function buildOpenApiSpec() {
           responses: { '201': { description: 'Order created' }, '409': { description: 'Overpayment or Owner gateway unready' } }
         }
       },
+      '/payments/rent/orders/{orderId}': {
+        get: {
+          tags: ['Payments'],
+          summary: 'Inspect authorized rent order settlement status and updated bill balance',
+          security: [{ bearerAuth: [] }, { cookieAuth: [] }],
+          responses: { '200': { description: 'Rent payment order & bill settlement status' }, '404': { description: 'Order not found' } }
+        }
+      },
       '/payments/webhooks/{provider}': {
         post: {
           tags: ['Payments'],

@@ -349,4 +349,39 @@ describe('Authentication, OTP, Sessions & RBAC (Milestone 4)', () => {
     expect(forbiddenAdmin.status).toBe(403);
     expect(forbiddenAdmin.body.error.code).toBe('ROLE_FORBIDDEN');
   });
+
+  it('locks out OTP verification after max failed verification attempts even with a matching code', async () => {
+    const email = 'otp-lock@aashryahub.example';
+    const reg = await request(app).post('/api/v1/auth/register').send({
+      email,
+      password: 'Password123!',
+      fullName: 'OTP Lock Test',
+      role: 'TENANT',
+      clientType: 'mobile'
+    });
+    expect(reg.status).toBe(201);
+    const validOtp = reg.body.data.verification.demoOtp as string;
+    const wrongCode = validOtp === '999999' ? '888888' : '999999';
+
+    for (let i = 0; i < 5; i += 1) {
+      const attempt = await request(app).post('/api/v1/auth/otp/verify').send({
+        targetType: 'EMAIL',
+        targetValue: email,
+        purpose: 'REGISTER',
+        code: wrongCode,
+        clientType: 'mobile'
+      });
+      expect(attempt.status).toBe(400);
+    }
+
+    // Subsequent attempt—even with the previously valid OTP—must fail with 429 max attempts exceeded
+    const blocked = await request(app).post('/api/v1/auth/otp/verify').send({
+      targetType: 'EMAIL',
+      targetValue: email,
+      purpose: 'REGISTER',
+      code: validOtp,
+      clientType: 'mobile'
+    });
+    expect(blocked.status).toBe(429);
+  });
 });

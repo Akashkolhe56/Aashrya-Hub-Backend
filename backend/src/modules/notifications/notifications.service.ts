@@ -6,7 +6,7 @@ import {
   type DeliveryChannel
 } from '../../integrations/notifications/channelDispatchers.js';
 import { NotFoundError } from '../../utils/appError.js';
-import { addDaysIso } from '../../utils/date.js';
+import { addDaysIso, getIstDateString } from '../../utils/date.js';
 import { formatInrFromPaise } from '../../utils/money.js';
 import { buildPaginationMeta } from '../../utils/pagination.js';
 
@@ -170,7 +170,7 @@ export async function listOwnerDeliveryLogs(ownerId: string) {
  */
 export async function runAutomatedReminderSweep(options: { ownerId?: string; referenceDate?: string } = {}) {
   const db = await getDb();
-  const refDate = options.referenceDate ?? new Date().toISOString().slice(0, 10);
+  const refDate = options.referenceDate ?? getIstDateString();
 
   let rentRemindersSent = 0;
   let leaseExpiryRemindersSent = 0;

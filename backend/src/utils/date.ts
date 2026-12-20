@@ -48,3 +48,24 @@ export function extractBillingDay(joiningDate: string): number {
   }
   return day;
 }
+
+/**
+ * Returns the calendar date (YYYY-MM-DD) in Asia/Kolkata (IST) so automated
+ * billing sweeps, overdue transitions, and rent reminders follow Indian local day boundaries.
+ */
+export function getIstDateString(date: Date = new Date()): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).formatToParts(date);
+
+  const year = parts.find((p) => p.type === 'year')?.value;
+  const month = parts.find((p) => p.type === 'month')?.value;
+  const day = parts.find((p) => p.type === 'day')?.value;
+  if (!year || !month || !day) {
+    return new Date(date.getTime() + 330 * 60 * 1000).toISOString().slice(0, 10);
+  }
+  return `${year}-${month}-${day}`;
+}

@@ -10,7 +10,7 @@ import {
   ForbiddenError,
   NotFoundError
 } from '../../utils/appError.js';
-import { addDaysIso, addMonthsClamped, daysInUtcMonth } from '../../utils/date.js';
+import { addDaysIso, addMonthsClamped, daysInUtcMonth, getIstDateString } from '../../utils/date.js';
 import { buildPaginationMeta } from '../../utils/pagination.js';
 import { calculateBillTotals, calculateElectricityCharge } from './billingMath.js';
 import { renderBillPdf, renderReceiptPdf } from './pdfGenerator.js';
@@ -597,7 +597,7 @@ export async function sweepDueRecurringBills(referenceDate?: string): Promise<{
   skippedCount: number;
 }> {
   const db = await getDb();
-  const refDate = referenceDate ?? new Date().toISOString().slice(0, 10);
+  const refDate = referenceDate ?? getIstDateString();
   const parts = refDate.split('-').map(Number);
   const year = parts[0] || new Date().getUTCFullYear();
   const month = parts[1] || new Date().getUTCMonth() + 1;
@@ -835,7 +835,7 @@ export async function cancelBill(ownerId: string, billId: string) {
 
 export async function sweepOverdueBills(ownerId?: string): Promise<number> {
   const db = await getDb();
-  const today = new Date().toISOString().slice(0, 10);
+  const today = getIstDateString();
   const nowIso = new Date().toISOString();
 
   if (ownerId) {

@@ -4,6 +4,7 @@ import { getDb } from '../../config/database.js';
 import { recordAuditLog } from '../../services/audit.service.js';
 import { BadRequestError, ConflictError, NotFoundError } from '../../utils/appError.js';
 import { buildPaginationMeta } from '../../utils/pagination.js';
+import { getIstDateString } from '../../utils/date.js';
 import { assertOwnerPlanLimit } from '../subscriptions/subscriptions.service.js';
 
 export type PropertyCategory = 'RESIDENTIAL' | 'COMMERCIAL' | 'WAREHOUSE';
@@ -711,8 +712,9 @@ export async function getOwnerPortfolioOverview(
     args: billArgs
   });
 
-  const todayDate = new Date().toISOString().slice(0, 10);
-  const in30DaysDate = new Date(Date.now() + 30 * 86400 * 1000).toISOString().slice(0, 10);
+  const nowMs = Date.now();
+  const todayDate = getIstDateString(new Date(nowMs));
+  const in30DaysDate = getIstDateString(new Date(nowMs + 30 * 86400 * 1000));
 
   const expiringRes = await db.execute({
     sql: `SELECT la.id, la.agreement_number, la.end_date, p.name AS property_name, ru.unit_code, tp.full_name AS tenant_name

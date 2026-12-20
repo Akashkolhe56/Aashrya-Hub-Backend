@@ -1,0 +1,58 @@
+name: Production Release Gate (Manual Approval)
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_migration:
+        description: "Type APPLY_PROD_MIGRATIONS only after backing up Turso production database"
+        required: true
+        default: "DRY_RUN"
+
+jobs:
+  production-preflight-gate:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install database & backend dependencies
+        run: |
+          cd database && npm ci && npm run verify
+          cd ../backend && npm ci && npm run typecheck && npm run build
+      - name: Run Production Pre-Flight Env Check (fails unless live secrets are configured)
+        working-directory: backend
+        env:
+          NODE_ENV: production
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+          ACCESS_TOKEN_SECRET: ${{ secrets.ACCESS_TOKEN_SECRET }}
+          REFRESH_TOKEN_SECRET: ${{ secrets.REFRESH_TOKEN_SECRET }}
+          CSRF_SECRET: ${{ secrets.CSRF_SECRET }}
+          OTP_SECRET: ${{ secrets.OTP_SECRET }}
+          COOKIE_SECURE: "true"
+          WEB_APP_URL: ${{ vars.WEB_APP_URL }}
+          PAYMENT_DEMO_MODE: "false"
+          PAYMENT_RENT_PROVIDER: ${{ vars.PAYMENT_RENT_PROVIDER }}
+          PAYMENT_SUBSCRIPTION_PROVIDER: ${{ vars.PAYMENT_SUBSCRIPTION_PROVIDER }}
+          CASHFREE_ENV: ${{ vars.CASHFREE_ENV }}
+          CASHFREE_CLIENT_ID: ${{ secrets.CASHFREE_CLIENT_ID }}
+          CASHFREE_CLIENT_SECRET: ${{ secrets.CASHFREE_CLIENT_SECRET }}
+          CASHFREE_WEBHOOK_SECRET: ${{ secrets.CASHFREE_WEBHOOK_SECRET }}
+          RAZORPAY_KEY_ID: ${{ secrets.RAZORPAY_KEY_ID }}
+          RAZORPAY_KEY_SECRET: ${{ secrets.RAZORPAY_KEY_SECRET }}
+          RAZORPAY_WEBHOOK_SECRET: ${{ secrets.RAZORPAY_WEBHOOK_SECRET }}
+          STORAGE_PROVIDER: ${{ vars.STORAGE_PROVIDER }}
+          STORAGE_BUCKET: ${{ vars.STORAGE_BUCKET }}
+          STORAGE_ACCESS_KEY_ID: ${{ secrets.STORAGE_ACCESS_KEY_ID }}
+          STORAGE_SECRET_ACCESS_KEY: ${{ secrets.STORAGE_SECRET_ACCESS_KEY }}
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+        run: npm run check:prod
+      - name: Apply Production Turso Migrations (explicit confirmation required)
+        if: inputs.confirm_migration == 'APPLY_PROD_MIGRATIONS'
+        working-directory: database
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: npm run migrate

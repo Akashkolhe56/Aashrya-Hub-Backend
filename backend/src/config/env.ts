@@ -96,8 +96,14 @@ export function parseEnv(raw: Record<string, unknown> = process.env): AppEnv {
   const parsed = envSchema.parse(raw);
 
   if (parsed.NODE_ENV === 'production') {
-    if (parsed.ACCESS_TOKEN_SECRET.startsWith('dev-only-') || parsed.REFRESH_TOKEN_SECRET.startsWith('dev-only-')) {
-      throw new Error('Production environment cannot use default development token secrets.');
+    const devSecrets = [
+      parsed.ACCESS_TOKEN_SECRET,
+      parsed.REFRESH_TOKEN_SECRET,
+      parsed.CSRF_SECRET,
+      parsed.OTP_SECRET
+    ];
+    if (devSecrets.some((s) => s.startsWith('dev-only-') || s.includes('replace'))) {
+      throw new Error('Production environment cannot use default development secrets.');
     }
     if (!parsed.TURSO_DATABASE_URL.startsWith('libsql://') && !parsed.TURSO_DATABASE_URL.startsWith('https://')) {
       throw new Error('Production environment requires a remote Turso libsql:// or https:// database URL.');

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { calculateBillTotals, calculateElectricityCharge } from '../src/modules/bills/billingMath.js';
-import { addDaysIso, addMonthsClamped, extractBillingDay, isValidIsoDate } from '../src/utils/date.js';
+import { addDaysIso, addMonthsClamped, extractBillingDay, getIstDateString, isValidIsoDate } from '../src/utils/date.js';
 import { assertNonNegativePaise, formatInrFromPaise, paiseToRupees, rupeesToPaise } from '../src/utils/money.js';
 
 describe('Unit Calculations & Core Financial/Date Invariants (Milestone 17)', () => {
@@ -61,5 +61,12 @@ describe('Unit Calculations & Core Financial/Date Invariants (Milestone 17)', ()
     expect(addMonthsClamped('2024-01-31', 1, 31)).toBe('2024-02-29');
     expect(addMonthsClamped('2026-02-28', 1, 31)).toBe('2026-03-31');
     expect(addDaysIso('2026-04-15', -5)).toBe('2026-04-10');
+  });
+
+  it('resolves Asia/Kolkata (IST) calendar dates accurately across UTC midnight boundaries', () => {
+    // 19:00 UTC on 2026-04-15 is 00:30 IST on 2026-04-16
+    expect(getIstDateString(new Date('2026-04-15T19:00:00.000Z'))).toBe('2026-04-16');
+    // 17:00 UTC on 2026-04-15 is 22:30 IST on 2026-04-15
+    expect(getIstDateString(new Date('2026-04-15T17:00:00.000Z'))).toBe('2026-04-15');
   });
 });
