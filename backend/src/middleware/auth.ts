@@ -18,7 +18,7 @@ export function setAuthCookies(res: Response, accessToken: string, refreshToken:
     httpOnly: true,
     secure: env.COOKIE_SECURE,
     sameSite: env.COOKIE_SAME_SITE,
-    domain: env.COOKIE_DOMAIN === 'localhost' ? undefined : env.COOKIE_DOMAIN,
+    domain: !env.COOKIE_DOMAIN || env.COOKIE_DOMAIN === 'localhost' ? undefined : env.COOKIE_DOMAIN,
     path: '/'
   };
 
@@ -35,7 +35,7 @@ export function setAuthCookies(res: Response, accessToken: string, refreshToken:
     httpOnly: false,
     secure: env.COOKIE_SECURE,
     sameSite: env.COOKIE_SAME_SITE,
-    domain: env.COOKIE_DOMAIN === 'localhost' ? undefined : env.COOKIE_DOMAIN,
+    domain: !env.COOKIE_DOMAIN || env.COOKIE_DOMAIN === 'localhost' ? undefined : env.COOKIE_DOMAIN,
     path: '/',
     maxAge: env.REFRESH_TOKEN_TTL_SECONDS * 1000
   });
@@ -47,7 +47,7 @@ export function clearAuthCookies(res: Response): void {
   const common = {
     secure: env.COOKIE_SECURE,
     sameSite: env.COOKIE_SAME_SITE,
-    domain: env.COOKIE_DOMAIN === 'localhost' ? undefined : env.COOKIE_DOMAIN,
+    domain: !env.COOKIE_DOMAIN || env.COOKIE_DOMAIN === 'localhost' ? undefined : env.COOKIE_DOMAIN,
     path: '/'
   };
   res.clearCookie(AUTH_COOKIES.ACCESS, { ...common, httpOnly: true });

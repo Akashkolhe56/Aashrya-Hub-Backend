@@ -15,7 +15,7 @@ services:
       - key: PORT
         value: 4000
       - key: TRUST_PROXY
-        value: "true"
+        value: "1"
       - key: COOKIE_SECURE
         value: "true"
       - key: COOKIE_SAME_SITE
@@ -53,4 +53,10 @@ services:
       - key: PAYMENT_RENT_PROVIDER
         sync: false
       - key: PAYMENT_DEMO_MODE
+        value: "false"
+      - key: CASHFREE_ENV
+        value: sandbox
+      - key: CASHFREE_ENABLE_LIVE
+        value: "false"
+      - key: RAZORPAY_ENABLE_LIVE
         value: "false"

@@ -15,6 +15,19 @@ const booleanFromEnv = z
     return ['true', '1', 'yes', 'on'].includes(val.trim().toLowerCase());
   });
 
+// Express-rate-limit v7 blocks boolean `true` as overly permissive; convert 'true' -> 1 reverse-proxy hop.
+const trustProxyFromEnv = z
+  .union([z.boolean(), z.number().int().min(0).max(10), z.string()])
+  .transform((val): boolean | number => {
+    if (typeof val === 'number') return val > 0 ? val : false;
+    if (typeof val === 'boolean') return val ? 1 : false;
+    const norm = val.trim().toLowerCase();
+    if (!norm || norm === 'false' || norm === '0' || norm === 'no' || norm === 'off') return false;
+    if (norm === 'true' || norm === 'yes' || norm === 'on') return 1;
+    const num = Number(norm);
+    return Number.isInteger(num) && num >= 1 ? num : 1;
+  });
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'staging', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
@@ -22,7 +35,7 @@ const envSchema = z.object({
   APP_NAME: z.string().min(1).default('Aashrya Hub'),
   WEB_APP_URL: z.string().url().default('http://localhost:3000'),
   ALLOWED_ORIGINS: z.string().default('http://localhost:3000'),
-  TRUST_PROXY: booleanFromEnv.default(false),
+  TRUST_PROXY: trustProxyFromEnv.default(false),
 
   ACCESS_TOKEN_SECRET: z.string().min(32).default('dev-only-access-secret-replace-before-staging-or-prod-64chars'),
   REFRESH_TOKEN_SECRET: z.string().min(32).default('dev-only-refresh-secret-replace-before-staging-or-prod-64chars'),
@@ -107,6 +120,12 @@ export function parseEnv(raw: Record<string, unknown> = process.env): AppEnv {
     }
     if (!parsed.TURSO_DATABASE_URL.startsWith('libsql://') && !parsed.TURSO_DATABASE_URL.startsWith('https://')) {
       throw new Error('Production environment requires a remote Turso libsql:// or https:// database URL.');
+    }
+    if (parsed.STORAGE_PROVIDER === 'demo') {
+      throw new Error('Production environment cannot run with STORAGE_PROVIDER=demo. Configure r2 or s3 private object storage.');
+    }
+    if (!parsed.STORAGE_BUCKET || !parsed.STORAGE_ACCESS_KEY_ID || !parsed.STORAGE_SECRET_ACCESS_KEY) {
+      throw new Error('Production environment requires STORAGE_BUCKET, STORAGE_ACCESS_KEY_ID, and STORAGE_SECRET_ACCESS_KEY.');
     }
   }
 

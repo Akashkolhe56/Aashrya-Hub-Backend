@@ -34,7 +34,7 @@ export async function runMigrations({ overrideUrl, quiet = false } = {}) {
 
     for (const file of files) {
       const fullPath = path.join(migrationsDir, file);
-      const sql = await fs.readFile(fullPath, 'utf8');
+      const sql = (await fs.readFile(fullPath, 'utf8')).replace(/\r\n/g, '\n');
       const checksum = sha256(sql);
 
       if (appliedMap.has(file)) {

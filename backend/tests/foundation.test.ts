@@ -145,4 +145,14 @@ describe('Backend Foundation (Milestone 3)', () => {
       hasPreviousPage: true
     });
   });
+
+  it('handles X-Forwarded-For cleanly behind 1 reverse proxy hop without express-rate-limit errors', async () => {
+    const proxyApp = createApp();
+    proxyApp.set('trust proxy', 1);
+    const res = await request(proxyApp)
+      .get('/api/v1/health')
+      .set('X-Forwarded-For', '203.0.113.10');
+    expect(res.status).toBe(200);
+    expect(res.body.data.status).toBe('ok');
+  });
 });
