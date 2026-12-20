@@ -57,9 +57,150 @@ export async function getUserNotificationPrefs(userId: string) {
   };
 }
 
+function base64Url(input: Buffer | string): string {
+  return Buffer.from(input).toString('base64url');
+}
+
+async function fetchFcmAccessToken(): Promise<string> {
+  const privateKeyPem = env.FCM_PRIVATE_KEY.replace(/\\n/g, '\n');
+  const iat = Math.floor(Date.now() / 1000);
+  const header = base64Url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
+  const claim = base64Url(
+    JSON.stringify({
+      iss: env.FCM_CLIENT_EMAIL,
+      scope: 'https://www.googleapis.com/auth/firebase.messaging',
+      aud: 'https://oauth2.googleapis.com/token',
+      iat,
+      exp: iat + 3600
+    })
+  );
+  const signer = crypto.createSign('RSA-SHA256');
+  signer.update(`${header}.${claim}`);
+  const signature = signer.sign(privateKeyPem).toString('base64url');
+  const assertion = `${header}.${claim}.${signature}`;
+
+  const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+      assertion
+    }).toString()
+  });
+
+  if (!tokenRes.ok) {
+    throw new Error(`Google OAuth token exchange failed (${tokenRes.status})`);
+  }
+  const tokenJson = (await tokenRes.json()) as { access_token?: string };
+  if (!tokenJson.access_token) {
+    throw new Error('Google OAuth token missing access_token');
+  }
+  return tokenJson.access_token;
+}
+
+async function dispatchLiveEmail(recipientUserId: string, title: string, body: string): Promise<{ ok: boolean; error?: string }> {
+  if (!env.EMAIL_API_KEY || !env.EMAIL_FROM) {
+    return { ok: false, error: `Live email provider "${env.EMAIL_PROVIDER}" requires EMAIL_API_KEY and EMAIL_FROM.` };
+  }
+  const db = await getDb();
+  const userRes = await db.execute({ sql: 'SELECT email FROM users WHERE id = ? LIMIT 1;', args: [recipientUserId] });
+  const email = userRes.rows[0]?.email ? String(userRes.rows[0].email) : null;
+  if (!email) {
+    return { ok: false, error: 'Recipient has no verified email address.' };
+  }
+
+  const res = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${env.EMAIL_API_KEY}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ from: env.EMAIL_FROM, to: [email], subject: title, text: body })
+  });
+  return res.ok ? { ok: true } : { ok: false, error: `Email API error (${res.status})` };
+}
+
+async function dispatchLiveWhatsApp(recipientUserId: string, title: string, body: string): Promise<{ ok: boolean; error?: string }> {
+  if (!env.WHATSAPP_API_TOKEN || !env.WHATSAPP_PHONE_NUMBER_ID) {
+    return {
+      ok: false,
+      error: `Live WhatsApp provider "${env.WHATSAPP_PROVIDER}" requires WHATSAPP_API_TOKEN & WHATSAPP_PHONE_NUMBER_ID.`
+    };
+  }
+  const db = await getDb();
+  const userRes = await db.execute({ sql: 'SELECT phone FROM users WHERE id = ? LIMIT 1;', args: [recipientUserId] });
+  const phone = userRes.rows[0]?.phone ? String(userRes.rows[0].phone).replace(/^\+/, '') : null;
+  if (!phone) {
+    return { ok: false, error: 'Recipient has no phone number for WhatsApp delivery.' };
+  }
+
+  const res = await fetch(
+    `https://graph.facebook.com/v20.0/${encodeURIComponent(env.WHATSAPP_PHONE_NUMBER_ID)}/messages`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${env.WHATSAPP_API_TOKEN}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        messaging_product: 'whatsapp',
+        to: phone,
+        type: 'text',
+        text: { body: `${title}\n${body}` }
+      })
+    }
+  );
+  return res.ok ? { ok: true } : { ok: false, error: `WhatsApp Cloud API error (${res.status})` };
+}
+
+async function dispatchLiveFcmPush(recipientUserId: string, title: string, body: string): Promise<{ ok: boolean; error?: string }> {
+  if (!env.FCM_PROJECT_ID || !env.FCM_CLIENT_EMAIL || !env.FCM_PRIVATE_KEY) {
+    return { ok: false, error: 'FCM live dispatch requires FCM_PROJECT_ID, FCM_CLIENT_EMAIL, and FCM_PRIVATE_KEY.' };
+  }
+  const db = await getDb();
+  const tokensRes = await db.execute({
+    sql: 'SELECT fcm_token FROM device_push_tokens WHERE user_id = ? AND is_active = 1;',
+    args: [recipientUserId]
+  });
+  if (tokensRes.rows.length === 0) {
+    return { ok: false, error: 'No active registered mobile push tokens for user.' };
+  }
+
+  const accessToken = await fetchFcmAccessToken();
+  let sentAny = false;
+  let lastError: string | undefined;
+
+  for (const row of tokensRes.rows) {
+    const token = String(row.fcm_token);
+    const res = await fetch(
+      `https://fcm.googleapis.com/v1/projects/${encodeURIComponent(env.FCM_PROJECT_ID)}/messages:send`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          message: {
+            token,
+            notification: { title, body }
+          }
+        })
+      }
+    );
+    if (res.ok) {
+      sentAny = true;
+    } else {
+      lastError = `FCM HTTP v1 error (${res.status})`;
+    }
+  }
+
+  return sentAny ? { ok: true } : { ok: false, error: lastError ?? 'Push dispatch failed' };
+}
+
 /**
  * Dispatches multi-channel notifications while enforcing idempotency,
- * user channel preferences, WhatsApp explicit consent, and honest demo-mode labeling.
+ * user channel preferences, WhatsApp explicit consent, and honest delivery logging.
  */
 export async function dispatchMultiChannelNotification(input: DispatchNotificationInput) {
   const db = await getDb();
@@ -131,46 +272,61 @@ export async function dispatchMultiChannelNotification(input: DispatchNotificati
     let provider = 'demo';
     let errorMessage: string | null = null;
 
-    if (ch === 'EMAIL') {
-      provider = env.EMAIL_PROVIDER;
-      if (!prefs.emailEnabled) {
-        status = 'SKIPPED';
-      } else if (provider === 'demo') {
-        status = 'DEMO_SIMULATED';
-      } else {
-        status = 'SKIPPED';
-        errorMessage = `Live email provider "${provider}" requires configured credentials.`;
+    try {
+      if (ch === 'EMAIL') {
+        provider = env.EMAIL_PROVIDER.toLowerCase();
+        if (!prefs.emailEnabled) {
+          status = 'SKIPPED';
+        } else if (provider === 'demo') {
+          status = env.NODE_ENV === 'production' ? 'SKIPPED' : 'DEMO_SIMULATED';
+          if (status === 'SKIPPED') errorMessage = 'Demo email disabled in production.';
+        } else if (provider === 'resend') {
+          const out = await dispatchLiveEmail(input.recipientUserId, input.title, input.body);
+          status = out.ok ? 'SENT' : env.EMAIL_API_KEY ? 'FAILED' : 'SKIPPED';
+          errorMessage = out.error ?? null;
+        } else {
+          status = 'SKIPPED';
+          errorMessage = `Email provider "${env.EMAIL_PROVIDER}" requires configured adapter.`;
+        }
+      } else if (ch === 'WHATSAPP') {
+        provider = env.WHATSAPP_PROVIDER.toLowerCase();
+        if (!prefs.whatsappEnabled || !prefs.whatsappConsentAt) {
+          status = 'SKIPPED';
+          errorMessage = 'WhatsApp notifications require user opt-in consent.';
+        } else if (provider === 'demo') {
+          status = env.NODE_ENV === 'production' ? 'SKIPPED' : 'DEMO_SIMULATED';
+        } else if (provider === 'meta') {
+          const out = await dispatchLiveWhatsApp(input.recipientUserId, input.title, input.body);
+          status = out.ok ? 'SENT' : env.WHATSAPP_API_TOKEN ? 'FAILED' : 'SKIPPED';
+          errorMessage = out.error ?? null;
+        } else {
+          status = 'SKIPPED';
+          errorMessage = `Live WhatsApp Business provider "${env.WHATSAPP_PROVIDER}" requires credentials.`;
+        }
+      } else if (ch === 'PUSH') {
+        provider = env.FCM_ENABLED ? 'fcm' : 'demo';
+        if (!prefs.pushEnabled) {
+          status = 'SKIPPED';
+        } else if (!env.FCM_ENABLED) {
+          status = env.NODE_ENV === 'production' ? 'SKIPPED' : 'DEMO_SIMULATED';
+        } else {
+          const out = await dispatchLiveFcmPush(input.recipientUserId, input.title, input.body);
+          status = out.ok ? 'SENT' : env.FCM_PRIVATE_KEY ? 'FAILED' : 'SKIPPED';
+          errorMessage = out.error ?? null;
+        }
+      } else if (ch === 'SMS') {
+        provider = env.SMS_PROVIDER.toLowerCase();
+        if (!prefs.smsEnabled) {
+          status = 'SKIPPED';
+        } else if (provider === 'demo') {
+          status = env.NODE_ENV === 'production' ? 'SKIPPED' : 'DEMO_SIMULATED';
+        } else {
+          status = 'SKIPPED';
+        }
       }
-    } else if (ch === 'WHATSAPP') {
-      provider = env.WHATSAPP_PROVIDER;
-      if (!prefs.whatsappEnabled || !prefs.whatsappConsentAt) {
-        status = 'SKIPPED';
-        errorMessage = 'WhatsApp notifications require user opt-in consent.';
-      } else if (provider === 'demo') {
-        status = 'DEMO_SIMULATED';
-      } else {
-        status = 'SKIPPED';
-        errorMessage = `Live WhatsApp Business provider "${provider}" requires approved templates & credentials.`;
-      }
-    } else if (ch === 'PUSH') {
-      provider = env.FCM_ENABLED ? 'fcm' : 'demo';
-      if (!prefs.pushEnabled) {
-        status = 'SKIPPED';
-      } else if (!env.FCM_ENABLED) {
-        status = 'DEMO_SIMULATED';
-      } else {
-        status = 'SKIPPED';
-        errorMessage = 'FCM live dispatch requires service account credentials.';
-      }
-    } else if (ch === 'SMS') {
-      provider = env.SMS_PROVIDER;
-      if (!prefs.smsEnabled) {
-        status = 'SKIPPED';
-      } else if (provider === 'demo') {
-        status = 'DEMO_SIMULATED';
-      } else {
-        status = 'SKIPPED';
-      }
+    } catch (err) {
+      status = 'FAILED';
+      errorMessage = err instanceof Error ? err.message : 'Notification dispatch failed';
     }
 
     await db.execute({
@@ -188,7 +344,7 @@ export async function dispatchMultiChannelNotification(input: DispatchNotificati
         status,
         idemKey,
         errorMessage,
-        status === 'DEMO_SIMULATED' ? nowIso : null
+        status === 'SENT' || status === 'DEMO_SIMULATED' ? nowIso : null
       ]
     });
 
